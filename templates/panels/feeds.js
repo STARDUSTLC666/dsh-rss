@@ -2,23 +2,7 @@ function rssText(zh, en) {
   return language === 'en' ? en : zh;
 }
 
-function RssExternalLink({ href, children, className, ...props }) {
-  return h(
-    'a',
-    {
-      ...props,
-      className: ['rss-ext-link', className].filter(Boolean).join(' '),
-      href,
-      target: '_blank',
-      rel: 'noopener noreferrer',
-    },
-    h('span', null, children),
-    h(W.Icon, { name: 'external', size: 13 }),
-  );
-}
-
-function RssArticlePreview({ value, loading = false }) {
-  const previewLabel = t('previewArticles');
+function RssArticlePreview({ value, loading = false, feed, onOpenArticle }) {
   return h(
     'section',
     { className: 'rss-section rss-articles' },
@@ -34,15 +18,17 @@ function RssArticlePreview({ value, loading = false }) {
           'p',
           { className: 'rss-muted' },
           rssText(
-            `点击“${previewLabel}”后获取近期条目，不会因打开此页而访问来源。`,
-            `Choose “${previewLabel}” to fetch recent entries. Opening this page does not contact the source.`,
+            '还没有刷新结果。点击右上角刷新按钮获取最近 5 篇文章，结果会保存在本地。',
+            'Nothing refreshed yet. Use the refresh button to fetch the latest 5 articles; results are cached locally.',
           ),
         )
       : h(
           React.Fragment,
           null,
-          h('p', { className: 'rss-muted' }, new Date(value.checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN')),
-          value.entries.length
+          value.checkedAt && !Number.isNaN(Date.parse(value.checkedAt))
+            ? h('p', { className: 'rss-muted' }, new Date(value.checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN'))
+            : null,
+          (value.entries || []).length
             ? h(
                 'ul',
                 { className: 'rss-article-list' },
@@ -51,15 +37,26 @@ function RssArticlePreview({ value, loading = false }) {
                     'li',
                     { key: index, className: 'rss-article-item', 'data-dsh-row': '', 'data-dsh-card': '' },
                     entry.link
-                      ? h(RssExternalLink, { href: entry.link, className: 'rss-article-link', 'data-dsh-serif': '' }, entry.title || t('noTitle'))
-                      : h('strong', { 'data-dsh-serif': '' }, entry.title || t('noTitle')),
-                    entry.pubDate && !Number.isNaN(Date.parse(entry.pubDate))
                       ? h(
-                          'p',
-                          { className: 'rss-muted' },
-                          new Date(entry.pubDate).toLocaleDateString(language === 'en' ? 'en-US' : 'zh-CN'),
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'rss-article-link',
+                            'data-dsh-serif': '',
+                            onClick: () => onOpenArticle && onOpenArticle(feed, entry),
+                          },
+                          entry.title || t('noTitle'),
                         )
-                      : null,
+                      : h('strong', { 'data-dsh-serif': '' }, entry.title || t('noTitle')),
+                    entry.summary ? h('p', { className: 'rss-article-summary' }, entry.summary) : null,
+                    h(
+                      'div',
+                      { className: 'rss-article-foot' },
+                      entry.pubDate && !Number.isNaN(Date.parse(entry.pubDate))
+                        ? h('span', null, new Date(entry.pubDate).toLocaleDateString(language === 'en' ? 'en-US' : 'zh-CN'))
+                        : h('span', null),
+                      entry.link ? h('span', { className: 'rss-article-hint' }, rssText('站内阅读', 'Read here')) : null,
+                    ),
                   ),
                 ),
               )
@@ -81,6 +78,127 @@ function RssPromptButton({ prompt, label, variant = 'outline', setNotice, classN
   });
 }
 
+function RssReaderBlock({ block }) {
+  if (!block || typeof block !== 'object') return null;
+  if (block.type === 'heading') return h(block.level >= 3 ? 'h3' : 'h2', { className: 'rss-reader-heading' }, block.text);
+  if (block.type === 'quote') return h('blockquote', { className: 'rss-reader-quote' }, block.text);
+  if (block.type === 'code') return h('pre', { className: 'rss-reader-code' }, h('code', null, block.text));
+  if (block.type === 'list')
+    return h(
+      block.ordered ? 'ol' : 'ul',
+      { className: 'rss-reader-list' },
+      (block.items || []).map((item, index) => h('li', { key: index }, item)),
+    );
+  if (block.type === 'image') return h('figure', { className: 'rss-reader-figure' }, h('img', { src: block.src, alt: block.alt || '', loading: 'lazy', referrerPolicy: 'no-referrer' }));
+  if (block.type === 'hr') return h('hr', { className: 'rss-reader-rule' });
+  return h('p', { className: 'rss-reader-paragraph' }, block.text);
+}
+
+function RssReader({ feed, entry, onClose }) {
+  const [status, setStatus] = useState('loading');
+  const [article, setArticle] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const abort = new AbortController();
+    setStatus('loading');
+    setError('');
+    setArticle(null);
+    request('readArticle', { url: entry.link }, abort.signal)
+      .then(value => {
+        if (abort.signal.aborted) return;
+        setArticle(value.article);
+        setStatus('ready');
+      })
+      .catch(failure => {
+        if (abort.signal.aborted) return;
+        setError(failure && failure.message ? failure.message : t('loadError'));
+        setStatus('error');
+      });
+    return () => abort.abort();
+  }, [entry.link]);
+  useEffect(() => {
+    const onKeyDown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
+  const title = (article && article.title) || entry.title || t('noTitle');
+  const meta = [
+    article && article.siteName,
+    article && article.byline,
+    article && article.publishedAt && !Number.isNaN(Date.parse(article.publishedAt))
+      ? new Date(article.publishedAt).toLocaleDateString(language === 'en' ? 'en-US' : 'zh-CN')
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return h(
+    'div',
+    { className: 'rss-reader-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h(
+      'div',
+      { className: 'rss-reader-shell' },
+      h(
+        'header',
+        { className: 'rss-reader-topbar' },
+        h(W.Button, { icon: 'left', variant: 'outline', onClick: onClose }, rssText('返回', 'Back')),
+        h(
+          'div',
+          { className: 'rss-reader-source' },
+          h('span', { className: 'dsh-wb-tag' }, (feed && (feed.name || feed.url)) || ''),
+          h('span', { className: 'rss-muted' }, rssText('内置阅读', 'Reader')),
+        ),
+        h(W.IconButton, { icon: 'close', label: t('close'), onClick: onClose }),
+      ),
+      h(
+        'div',
+        { className: 'rss-reader-scroll', tabIndex: 0 },
+        h(
+          'article',
+          { className: 'rss-reader-article' },
+          h('h1', { className: 'rss-reader-title', 'data-dsh-serif': '' }, title),
+          meta ? h('p', { className: 'rss-reader-meta' }, meta) : null,
+          status === 'loading'
+            ? h(
+                'div',
+                { className: 'rss-reader-skeleton' },
+                [0, 1, 2, 3].map(index => h(W.Skeleton, { key: index, variant: 'text', lines: index === 0 ? 3 : 2 })),
+              )
+            : null,
+          status === 'error'
+            ? h(
+                React.Fragment,
+                null,
+                h(W.Status, { tone: 'error' }, error),
+                entry.summary ? h('p', { className: 'rss-reader-paragraph' }, entry.summary) : null,
+                h(
+                  'p',
+                  { className: 'rss-muted' },
+                  rssText('可以返回后重试，或稍后在订阅里重新刷新。', 'Go back and retry later, or refresh the feed again.'),
+                ),
+              )
+            : null,
+          status === 'ready' && article
+            ? h(
+                React.Fragment,
+                null,
+                (article.blocks || []).map((block, index) => h(RssReaderBlock, { key: index, block })),
+                article.truncated
+                  ? h('p', { className: 'rss-muted' }, rssText('内容较长，已截断显示。', 'The article was long and has been truncated.'))
+                  : null,
+              )
+            : null,
+        ),
+      ),
+    ),
+  );
+}
+
 function rssFeedHost(url) {
   try {
     return new URL(String(url || '')).hostname.replace(/^www\./, '') || String(url || '');
@@ -89,15 +207,22 @@ function rssFeedHost(url) {
   }
 }
 
+function rssFeedCheck(feed) {
+  if (feed?.check) return feed.check;
+  if (feed?.articles?.checkedAt) return { checkedAt: feed.articles.checkedAt, ok: true, entryCount: feed.articles.entryCount };
+  return null;
+}
+
 function rssFreshnessStamp(feed) {
-  if (!feed?.check) return rssText('未检 · 待抓取', 'Pending · Unchecked');
-  const timeText = feed.check.checkedAt && !Number.isNaN(Date.parse(feed.check.checkedAt))
-    ? new Date(feed.check.checkedAt).toLocaleTimeString(language === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' })
+  const check = rssFeedCheck(feed);
+  if (!check) return rssText('未检 · 待抓取', 'Pending · Unchecked');
+  const timeText = check.checkedAt && !Number.isNaN(Date.parse(check.checkedAt))
+    ? new Date(check.checkedAt).toLocaleTimeString(language === 'en' ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' })
     : '';
-  if (feed.check.ok) {
+  if (check.ok) {
     return rssText(
-      `已检 · ${feed.check.entryCount ?? 0} 篇${timeText ? ' · ' + timeText : ''}`,
-      `Live · ${feed.check.entryCount ?? 0} items${timeText ? ' · ' + timeText : ''}`,
+      '已检 · ' + (check.entryCount ?? 0) + ' 篇' + (timeText ? ' · ' + timeText : ''),
+      'Live · ' + (check.entryCount ?? 0) + ' items' + (timeText ? ' · ' + timeText : ''),
     );
   }
   return rssText('连接异常' + (timeText ? ' · ' + timeText : ''), 'Error' + (timeText ? ' · ' + timeText : ''));
@@ -118,11 +243,15 @@ function RssFeedBrowser({
   run,
   open,
   setNotice,
-  onOpenCatalog,
   onOpenTransfer,
+  previews,
+  setPreviews,
+  refreshAll,
+  articlesOf,
+  onOpenArticle,
 }) {
+  const feedArticles = articlesOf || (feed => (feed && feed.articles) || null);
   const [activeId, setActiveId] = useState(null),
-    [previews, setPreviews] = useState({}),
     [localViewMode, setLocalViewMode] = useState(() => {
       try {
         const saved = typeof window !== 'undefined' ? window.localStorage?.getItem('dsh-rss:feeds-view-mode') : null;
@@ -264,16 +393,9 @@ function RssFeedBrowser({
         action: h(
           'div',
           { className: 'dsh-wb-actions rss-empty-actions' },
-          onOpenCatalog
-            ? h(
-                W.Button,
-                { icon: 'rss', variant: 'primary', disabled: !!busy, onClick: onOpenCatalog },
-                t('recommended'),
-              )
-            : null,
           h(
             W.Button,
-            { icon: 'plus', variant: onOpenCatalog ? 'outline' : 'primary', onClick: event => open('feed', null, event), disabled: !writable || !!busy },
+            { icon: 'plus', variant: 'primary', onClick: event => open('feed', null, event), disabled: !writable || !!busy },
             t('add'),
           ),
           onOpenTransfer
@@ -360,10 +482,10 @@ function RssFeedBrowser({
           }),
           h(W.IconButton, {
             icon: 'refresh',
-            spinning: busy === 'load',
+            spinning: busy === 'refreshAll',
             label: t('refresh'),
             disabled: !!busy,
-            onClick: () => run(null),
+            onClick: () => refreshAll(),
           }),
         ),
         h(
@@ -414,8 +536,8 @@ function RssFeedBrowser({
             active: feed.id === active?.id,
             meta: feed.url,
             description: feed.category || t('uncategorized'),
-            status: feed.check ? t(feed.check.ok ? 'checked' : 'failed') : t('pending'),
-            statusTone: feed.check ? (feed.check.ok ? 'success' : 'error') : undefined,
+            status: rssFeedCheck(feed) ? t(rssFeedCheck(feed).ok ? 'checked' : 'failed') : t('pending'),
+            statusTone: rssFeedCheck(feed) ? (rssFeedCheck(feed).ok ? 'success' : 'error') : undefined,
             onClick: () => setActiveId(feed.id),
             actions: h(
               React.Fragment,
@@ -536,25 +658,25 @@ function RssFeedBrowser({
                 }),
               ),
             ),
-            h(RssArticlePreview, { value: previews[active.id], loading: busy === 'previewFeed' }),
+            h(RssArticlePreview, { value: feedArticles(active), loading: busy === 'previewFeed', feed: active, onOpenArticle }),
             h(
               W.Details,
               { summary: rssText('来源检查', 'Source check'), className: 'rss-check-details' },
-              active.check
+              rssFeedCheck(active)
                 ? h(
                     React.Fragment,
                     null,
                     h(
                       'p',
                       { className: 'rss-muted' },
-                      new Date(active.check.checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN'),
+                      new Date(rssFeedCheck(active).checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN'),
                     ),
                     h(
                       W.Status,
-                      { tone: active.check.ok ? 'success' : 'error', className: 'rss-inline-status' },
-                      active.check.ok
-                        ? t('checked') + ' · ' + active.check.entryCount + ' ' + t('entries')
-                        : t('failed') + ' · ' + feedError(active.check.error),
+                      { tone: rssFeedCheck(active).ok ? 'success' : 'error', className: 'rss-inline-status' },
+                      rssFeedCheck(active).ok
+                        ? t('checked') + ' · ' + rssFeedCheck(active).entryCount + ' ' + t('entries')
+                        : t('failed') + ' · ' + feedError(rssFeedCheck(active).error),
                     ),
                   )
                 : h('p', { className: 'rss-muted' }, t('pending')),
@@ -571,7 +693,7 @@ function RssFeedBrowser({
   const bentoFeeds = filtered.slice(3);
 
   function renderCardPreview(feed, maxItems) {
-    const previewData = previews[feed.id];
+    const previewData = feedArticles(feed);
     const isLoadingThis = busy === 'previewFeed' && activeId === feed.id;
     if (isLoadingThis) {
       return h(
@@ -590,25 +712,26 @@ function RssFeedBrowser({
             { key: idx, className: 'rss-zine-headline-item' },
             h('span', { className: 'rss-zine-headline-num', 'aria-hidden': 'true' }, String(idx + 1).padStart(2, '0')),
             entry.link
-              ? h(RssExternalLink, { href: entry.link, className: 'rss-zine-headline-link', 'data-dsh-serif': '' }, entry.title || t('noTitle'))
+              ? h('button', { type: 'button', className: 'rss-zine-headline-link', 'data-dsh-serif': '', onClick: () => onOpenArticle(feed, entry) }, entry.title || t('noTitle'))
               : h('span', { className: 'rss-zine-headline-text', 'data-dsh-serif': '' }, entry.title || t('noTitle')),
           ),
         ),
       );
     }
     const host = rssFeedHost(feed.url);
+    const check = rssFeedCheck(feed);
     const summaryEl = h(
       'p',
       { className: 'rss-zine-summary' },
-      feed.check?.ok
+      check?.ok
         ? rssText(
-            `来自 ${host} · 最近校验收录 ${feed.check.entryCount ?? 0} 篇更新，点击卡片展开阅读或立即抓取最新头条。`,
-            `Dispatch from ${host} · ${feed.check.entryCount ?? 0} entries verified. Expand to read or fetch live headlines.`,
+            `来自 ${host} · 最近校验收录 ${check.entryCount ?? 0} 篇更新，点击卡片展开阅读或立即抓取最新头条。`,
+            `Dispatch from ${host} · ${check.entryCount ?? 0} entries verified. Expand to read or fetch live headlines.`,
           )
-        : feed.check && !feed.check.ok
+        : check && !check.ok
         ? rssText(
-            `来自 ${host} · 上次检查未能连接（${feedError(feed.check.error)}），可在阅读页重试或编辑来源地址。`,
-            `From ${host} · Last check reported an issue (${feedError(feed.check.error)}). Expand to retry or edit.`,
+            `来自 ${host} · 上次检查未能连接（${feedError(check.error)}），可在阅读页重试或编辑来源地址。`,
+            `From ${host} · Last check reported an issue (${feedError(check.error)}). Expand to retry or edit.`,
           )
         : rssText(
             `来自 ${host} · 尚未在本轮抓取文章列表。点按卡片展开阅读单，或直接一键复制 AI 提炼指令。`,
@@ -663,7 +786,8 @@ function RssFeedBrowser({
     );
     const isHero = roleKind === 'hero';
     const isFeature = roleKind === 'feature';
-    const statusTone = feed.check ? (feed.check.ok ? 'success' : 'error') : 'idle';
+    const feedCheck = rssFeedCheck(feed);
+    const statusTone = feedCheck ? (feedCheck.ok ? 'success' : 'error') : 'idle';
     const issueLabel = 'NO. ' + String(issueIndex + 1).padStart(2, '0');
     return h(
       'article',
@@ -816,7 +940,7 @@ function RssFeedBrowser({
                 'span',
                 {
                   className: 'rss-zine-freshness',
-                  'data-tone': expandedFeed.check ? (expandedFeed.check.ok ? 'success' : 'error') : 'idle',
+                  'data-tone': rssFeedCheck(expandedFeed) ? (rssFeedCheck(expandedFeed).ok ? 'success' : 'error') : 'idle',
                 },
                 h('span', { className: 'rss-zine-dot', 'aria-hidden': 'true' }),
                 rssFreshnessStamp(expandedFeed),
@@ -907,25 +1031,25 @@ function RssFeedBrowser({
               }),
             ),
           ),
-          h(RssArticlePreview, { value: previews[expandedFeed.id], loading: busy === 'previewFeed' }),
+          h(RssArticlePreview, { value: feedArticles(expandedFeed), loading: busy === 'previewFeed', feed: expandedFeed, onOpenArticle }),
           h(
             W.Details,
             { summary: rssText('来源检查', 'Source check'), className: 'rss-check-details' },
-            expandedFeed.check
+            rssFeedCheck(expandedFeed)
               ? h(
                   React.Fragment,
                   null,
                   h(
                     'p',
                     { className: 'rss-muted' },
-                    new Date(expandedFeed.check.checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN'),
+                    new Date(rssFeedCheck(expandedFeed).checkedAt).toLocaleString(language === 'en' ? 'en-US' : 'zh-CN'),
                   ),
                   h(
                     W.Status,
-                    { tone: expandedFeed.check.ok ? 'success' : 'error', className: 'rss-inline-status' },
-                    expandedFeed.check.ok
-                      ? t('checked') + ' · ' + expandedFeed.check.entryCount + ' ' + t('entries')
-                      : t('failed') + ' · ' + feedError(expandedFeed.check.error),
+                    { tone: rssFeedCheck(expandedFeed).ok ? 'success' : 'error', className: 'rss-inline-status' },
+                    rssFeedCheck(expandedFeed).ok
+                      ? t('checked') + ' · ' + rssFeedCheck(expandedFeed).entryCount + ' ' + t('entries')
+                      : t('failed') + ' · ' + feedError(rssFeedCheck(expandedFeed).error),
                   ),
                 )
               : h('p', { className: 'rss-muted' }, t('pending')),
@@ -998,10 +1122,10 @@ function RssFeedBrowser({
                   : null,
                 h(W.IconButton, {
                   icon: 'refresh',
-                  spinning: busy === 'load',
+                  spinning: busy === 'refreshAll',
                   label: t('refresh'),
                   disabled: !!busy,
-                  onClick: () => run(null),
+                  onClick: () => refreshAll(),
                 }),
               ),
             ),
@@ -1056,220 +1180,6 @@ function RssFeedBrowser({
   );
 }
 
-function RssCatalog({
-  catalog,
-  sources,
-  query,
-  setQuery,
-  category,
-  setCategory,
-  contentLanguage,
-  setContentLanguage,
-  busy,
-  writable,
-  state,
-  run,
-  previews,
-  setPreviews,
-  setNotice,
-}) {
-  const [activeId, setActiveId] = useState(null);
-  const active = sources.find(source => source.id === activeId) || sources[0];
-  const categoryOf = source => localized(catalog.categories.find(item => item.id === source.category)?.name);
-  const categoryItems = [
-    { id: '*', label: t('all') },
-    ...catalog.categories.map(item => ({ id: item.id, label: localized(item.name) })),
-  ];
-  const languageItems = [
-    { id: '*', label: t('anyLanguage') },
-    { id: 'zh', label: t('chinese') },
-    { id: 'en', label: t('english') },
-  ];
-  return h(W.Split, {
-    selected: activeId && sources.some(source => source.id === activeId) ? activeId : null,
-    onBack: () => setActiveId(null),
-    backLabel: rssText('返回来源目录', 'Back to source catalog'),
-    listWidth: 380,
-    splitKey: 'dsh-rss:catalog-split-width',
-    minWidth: 260,
-    maxWidth: 560,
-    resizerLabel: rssText('调整来源列表宽度', 'Resize sources list'),
-    list: h(
-      'div',
-      { className: 'rss-master-pane' },
-      h(
-        'div',
-        { className: 'dsh-wb-master-toolbar' },
-        h(W.Search, {
-          label: t('sourceSearch'),
-          clearLabel: t('clear'),
-          value: query,
-          onChange: event => {
-            setQuery(event.target.value);
-            setActiveId(null);
-          },
-        }),
-      ),
-      h(
-        'div',
-        { className: 'rss-list-filter rss-catalog-filters' },
-        h(
-          'div',
-          { className: 'rss-filter-field' },
-          h('span', { className: 'rss-filter-label' }, t('category')),
-          h(W.ChoiceMenu, {
-            icon: 'folder',
-            label: t('category'),
-            value: category,
-            items: categoryItems,
-            onChange: next => {
-              setCategory(next);
-              setActiveId(null);
-            },
-          }),
-        ),
-        h(
-          'div',
-          { className: 'rss-filter-field' },
-          h('span', { className: 'rss-filter-label' }, t('sourceLanguage')),
-          h(W.ChoiceMenu, {
-            icon: 'filter',
-            label: t('sourceLanguage'),
-            value: contentLanguage,
-            items: languageItems,
-            onChange: next => {
-              setContentLanguage(next);
-              setActiveId(null);
-            },
-          }),
-        ),
-      ),
-      sources.map(source =>
-        h(W.Row, {
-          key: source.id,
-          title: source.name,
-          active: source.id === active?.id,
-          meta: categoryOf(source) + ' · ' + t(source.language === 'zh' ? 'chinese' : 'english'),
-          description: localized(source.description),
-          status: source.subscribed ? t('subscribed') : undefined,
-          statusTone: source.subscribed ? 'success' : undefined,
-          onClick: () => setActiveId(source.id),
-          actions: h(
-            React.Fragment,
-            null,
-            h(W.IconButton, {
-              icon: 'refresh',
-              spinning: busy === 'previewSource' && active?.id === source.id,
-              disabled: !!busy,
-              label: t('previewArticles'),
-              'data-rss-quick-action': 'preview',
-              onClick: () => {
-                setActiveId(source.id);
-                run('previewSource', { sourceId: source.id }, value =>
-                  setPreviews(old => ({ ...old, [source.id]: value.sourcePreview })),
-                );
-              },
-            }),
-            h(W.IconButton, {
-              icon: source.subscribed ? 'check' : 'plus',
-              disabled: !writable || !!busy || source.subscribed,
-              label: source.subscribed ? t('subscribed') : t('subscribe'),
-              'data-rss-quick-action': 'subscribe',
-              onClick: () =>
-                run(
-                  'add',
-                  { url: source.url, name: source.name, category: categoryOf(source), revision: state.revision },
-                  () => setNotice(t('saved') + ' · ' + source.name),
-                ),
-            }),
-          ),
-        }),
-      ),
-      !sources.length
-        ? h(W.Empty, {
-            title: t('noMatch'),
-            icon: 'rss',
-            action:
-              query || category !== '*' || contentLanguage !== '*'
-                ? h(
-                    W.Button,
-                    {
-                      icon: 'close',
-                      onClick: () => {
-                        setQuery('');
-                        setCategory('*');
-                        setContentLanguage('*');
-                      },
-                    },
-                    t('clear'),
-                  )
-                : null,
-          })
-        : null,
-    ),
-    detail: active
-      ? h(
-          'article',
-          { className: 'rss-feed-detail' },
-          h('h2', { className: 'rss-detail-title', 'data-dsh-editorial-heading': '', 'data-dsh-serif': '' }, active.name),
-          h(
-            'p',
-            { className: 'rss-muted' },
-            categoryOf(active) + ' · ' + t(active.language === 'zh' ? 'chinese' : 'english'),
-          ),
-          h(
-            'section',
-            { className: 'rss-section' },
-            h('p', null, localized(active.description)),
-            h('p', { className: 'rss-url' }, active.url),
-            h(RssExternalLink, { href: active.website }, t('website')),
-            h(
-              'div',
-              { className: 'dsh-wb-toolbar rss-catalog-actions' },
-              h(
-                W.Button,
-                {
-                  icon: 'refresh',
-                  spinning: busy === 'previewSource',
-                  disabled: !!busy,
-                  onClick: () =>
-                    run('previewSource', { sourceId: active.id }, value =>
-                      setPreviews(old => ({ ...old, [active.id]: value.sourcePreview })),
-                    ),
-                },
-                busy === 'previewSource' ? t('saving') : t('previewArticles'),
-              ),
-              h(
-                W.Button,
-                {
-                  variant: 'primary',
-                  icon: active.subscribed ? 'check' : 'plus',
-                  'data-active': active.subscribed ? 'true' : undefined,
-                  disabled: !writable || !!busy || active.subscribed,
-                  onClick: () =>
-                    run(
-                      'add',
-                      { url: active.url, name: active.name, category: categoryOf(active), revision: state.revision },
-                      () => setNotice(t('saved') + ' · ' + active.name),
-                    ),
-                },
-                active.subscribed ? t('subscribed') : t('subscribe'),
-              ),
-            ),
-          ),
-          h(RssArticlePreview, { value: previews[active.id], loading: busy === 'previewSource' }),
-          h(
-            'section',
-            { className: 'rss-section' },
-            h('p', { className: 'rss-muted' }, t('catalogHint')),
-            h('p', { className: 'rss-muted' }, t('networkHint')),
-            h('p', { className: 'rss-muted' }, t('rsshubHint')),
-          ),
-        )
-      : h(W.Empty, { title: t('noMatch'), icon: 'rss' }),
-  });
-}
-
 const RSS_WORKBENCH_CSS = `
 .rss-workbench {
   min-width: 0;
@@ -1283,23 +1193,11 @@ const RSS_WORKBENCH_CSS = `
   background: var(--w-bg-base);
 }
 
-.rss-workbench .rss-catalog-filters {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-}
 
-.rss-workbench .rss-filter-field {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  min-width: 0;
-}
 
-.rss-workbench .rss-filter-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--w-muted);
-}
+
+
+
 
 .rss-workbench .rss-feed-detail {
   display: flex;
@@ -1399,20 +1297,49 @@ const RSS_WORKBENCH_CSS = `
   margin: 0;
 }
 
-.rss-workbench .rss-ext-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.rss-workbench .rss-article-link {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
   color: var(--w-link);
-  font-size: 13px;
-  font-weight: 550;
-  text-decoration: none;
-  align-self: flex-start;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
 
-.rss-workbench .rss-ext-link:hover {
+.rss-workbench .rss-article-link:hover {
   text-decoration: underline;
+}
+
+.rss-workbench .rss-article-summary {
+  margin: 0;
+  color: var(--w-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rss-workbench .rss-article-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--w-muted);
+  font-size: 11.5px;
+}
+
+.rss-workbench .rss-article-hint {
+  color: var(--w-accent);
+  font-weight: 600;
 }
 
 .rss-workbench .rss-article-list {
@@ -1437,9 +1364,7 @@ const RSS_WORKBENCH_CSS = `
   margin: 0;
 }
 
-.rss-workbench .rss-catalog-actions {
-  margin-block-start: 6px;
-}
+
 
 .rss-workbench .rss-inline-status {
   margin: 4px 0;
@@ -1940,6 +1865,16 @@ const RSS_WORKBENCH_CSS = `
   color: var(--w-ink);
 }
 
+.rss-workbench button.rss-zine-headline-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-family: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
 .rss-workbench .rss-zine-summary {
   margin: 2px 0 0;
   font-size: 13px;
@@ -2177,9 +2112,6 @@ const RSS_WORKBENCH_CSS = `
 }
 
 @container dsh-workbench (max-width: 760px) {
-  .rss-workbench .rss-catalog-filters {
-    grid-template-columns: 1fr;
-  }
   .rss-workbench .rss-detail-actions > .dsh-wb-toolbar {
     width: 100%;
   }
@@ -2191,6 +2123,161 @@ const RSS_WORKBENCH_CSS = `
   }
   .rss-workbench .rss-zine-reader {
     padding: 16px 14px 22px;
+  }
+}
+
+.rss-reader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.rss-reader-shell {
+  width: min(880px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--w-radius-lg, 14px);
+  border: var(--dsh-control-border-width, 0.5px) solid var(--w-border);
+  background: var(--w-bg-base);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+}
+
+.rss-reader-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-block-end: var(--dsh-control-border-width, 0.5px) solid var(--w-border);
+  background: var(--w-bg-1);
+}
+
+.rss-reader-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rss-reader-source .rss-muted {
+  margin: 0;
+}
+
+.rss-reader-scroll {
+  overflow: auto;
+  padding: 30px clamp(18px, 5vw, 64px) 56px;
+}
+
+.rss-reader-article {
+  max-width: 72ch;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rss-reader-title {
+  margin: 0;
+  font-size: clamp(24px, 3.2vw, 34px);
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--w-ink);
+  overflow-wrap: anywhere;
+}
+
+.rss-reader-meta {
+  margin: 0;
+  color: var(--w-muted);
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.rss-reader-paragraph {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.85;
+  color: var(--w-ink);
+  overflow-wrap: anywhere;
+}
+
+.rss-reader-heading {
+  margin: 12px 0 0;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--w-ink);
+}
+
+.rss-reader-quote {
+  margin: 0;
+  padding: 8px 16px;
+  border-inline-start: 3px solid var(--w-accent);
+  color: var(--w-muted);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.rss-reader-code {
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: var(--w-radius-sm);
+  border: var(--dsh-control-border-width, 0.5px) solid var(--w-border);
+  background: var(--w-bg-1);
+  font-family: var(--dsh-font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.rss-reader-list {
+  margin: 0;
+  padding-inline-start: 22px;
+  display: grid;
+  gap: 6px;
+  font-size: 15.5px;
+  line-height: 1.8;
+}
+
+.rss-reader-figure {
+  margin: 8px 0;
+}
+
+.rss-reader-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--w-radius-sm);
+}
+
+.rss-reader-rule {
+  width: 100%;
+  margin: 14px 0;
+  border: 0;
+  border-block-start: var(--dsh-control-border-width, 0.5px) solid var(--w-border);
+}
+
+.rss-reader-skeleton {
+  display: grid;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .rss-reader-overlay {
+    padding: 0;
+  }
+  .rss-reader-shell {
+    border-radius: 0;
+    border: 0;
+  }
+  .rss-reader-scroll {
+    padding: 20px 18px 40px;
   }
 }
 `;

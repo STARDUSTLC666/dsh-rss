@@ -6,7 +6,7 @@
 
 ![dsh-rss 鲸鱼娘插件封面](https://raw.githubusercontent.com/STARDUSTLC666/dsh-rss/master/assets/cover-whale-girl.png)
 
-在 DSH 中选择、分类和阅读 RSS / Atom 订阅。提供分类推荐目录、搜索、OPML 导入导出与订阅管理；先浏览来源，再由用户选择添加。
+在 DSH 中选择、分类和阅读 RSS / Atom 订阅。提供全局刷新、本地文章缓存、内置阅读器、搜索与 OPML 导入导出；先添加来源，再在 DSH 内阅读。
 
 [![npm](https://img.shields.io/npm/v/dsh-rss)](https://www.npmjs.com/package/dsh-rss) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-downloads.svg)](https://www.npmjs.com/package/dsh-rss) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-total-downloads.svg)](https://www.npmjs.com/package/dsh-rss)
 
@@ -19,7 +19,8 @@
 ## 功能
 
 - 添加订阅、查看文章和抓取更新。
-- 从五类推荐目录选择来源，预览近期文章后订阅；也可输入地址或导入 OPML。
+- 刷新全部订阅并把每个源最近 5 篇文章缓存到本地；未刷新或重启后直接回显。
+- 点击文章标题在内置阅读器中查看正文与图片，不跳转网页。
 - 导入、导出 OPML，保留文章正文。
 - 可视化订阅面板，支持插件级网络代理。
 
@@ -35,9 +36,9 @@ dsh plugin --profile desktop add dsh-rss
 
 ## 开始使用
 
-1. 从左侧栏打开“RSS 订阅”，在推荐目录按分类挑选，或准备自己的 RSS / Atom 地址、OPML 文件。
-2. 先预览来源，再明确选择订阅或导入；仅浏览目录不会自动订阅。
-3. 刷新订阅，按分类或关键词查找文章，再打开需要的内容。
+1. 从左侧栏打开“RSS 订阅”，输入自己的 RSS / Atom 地址或导入 OPML。
+2. 点右上角刷新按钮抓取全部订阅，最近 5 篇文章会保存到本地。
+3. 按分类或关键词查找文章，点击标题在 DSH 内置阅读器中阅读。
 4. 需要时让助手基于已读取文章整理摘要；定期导出 OPML 备份，并管理不再需要的订阅。
 
 ## 依赖与配置
@@ -49,7 +50,6 @@ dsh plugin --profile desktop add dsh-rss
 ## 文档
 
 - [使用与排错](USAGE.md)
-- [推荐订阅源与收录说明](CATALOG.md)
 - [更新记录](../CHANGELOG.md)
 - [验证范围与历史记录](VALIDATION.md)
 - [问题反馈与功能建议](https://github.com/STARDUSTLC666/dsh-rss/issues)

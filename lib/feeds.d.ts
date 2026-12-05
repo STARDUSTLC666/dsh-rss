@@ -37,3 +37,5 @@ export declare function removeFeed(feeds: Feed[], url?: string, name?: string): 
 };
 /** 按名字找订阅（不区分大小写）。 */
 export declare function findFeedsByName(feeds: Feed[], name: string): Feed[];
+/** Shielded article/image link: only credential-free HTTP(S) URLs survive. */
+export declare function articleLink(value: string | null | undefined, base?: string): string;

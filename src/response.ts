@@ -4,7 +4,7 @@ export async function readResponseText(response: Response, maxBodyBytes: number,
   const declaredLength = Number(response.headers.get('content-length'))
   if (Number.isFinite(declaredLength) && declaredLength > maxBodyBytes) {
     await response.body?.cancel('response body exceeds maxBodyBytes')
-    throw new Error('订阅源内容超过 ' + maxBodyBytes + ' 字节上限，已停止读取。')
+    throw new Error('内容超过 ' + maxBodyBytes + ' 字节上限，已停止读取。')
   }
   if (response.body === null) return ''
   const reader = response.body.getReader()
@@ -22,7 +22,7 @@ export async function readResponseText(response: Response, maxBodyBytes: number,
       byteLength += chunk.value.byteLength
       if (byteLength > maxBodyBytes) {
         await reader.cancel('response body exceeds maxBodyBytes')
-        throw new Error('订阅源内容超过 ' + maxBodyBytes + ' 字节上限，已停止读取。')
+        throw new Error('内容超过 ' + maxBodyBytes + ' 字节上限，已停止读取。')
       }
       text += decoder.decode(chunk.value, { stream: true })
     }
