@@ -22,7 +22,7 @@ RSS / Atom workbench for DeepSeek Harness (`>=0.2.2-rc.3`): opens in the **Edito
 | Pillar | Capabilities |
 | :--- | :--- |
 | **Editorial Zine Spread** | 12-column asymmetric magazine desk (Lead Hero + Feature Dispatches + Bento Grid) with `startViewTransition()` expand/collapse into a centered Reader Sheet, plus 1-click **List** toggle |
-| **Preview Before Subscribing** | Categorized publisher directories and custom RSS / Atom URLs — browsing never auto-subscribes or fetches in the background |
+| **Reader Mode & Local Cache** | Refresh caches the latest 5 articles per feed locally and restores them after a restart; click a headline to read it inside DSH instead of opening a webpage |
 | **Search, Filters & OPML** | Floating category filter pills, cross-feed instant search, and OPML preview import/export backups |
 | **AI Briefings & Synced UI** | 1-click copyable daily/per-feed AI briefing prompts, `? Tour` walkthroughs, 13 bright styles & 8 fonts (style-matched font by default) |
 
@@ -47,9 +47,10 @@ For the web profile, replace `desktop` with `web` and restart DSH. Requires DSH 
 
 ## Start using it
 
-1. **Curate on the Zine Desk**: Open **RSS subscriptions** from the sidebar, filter with category pills or search (toggle **Zine / List** anytime), preview recommended feeds, or import OPML.
-2. **Morph-expand into the Reader Sheet**: Click any card to expand smoothly into the centered Reader Sheet, fetch recent headlines, edit categories, or collapse back to the desk.
-3. **Copy AI briefing prompts**: Click **Copy daily briefing prompt** or **Copy 3-takeaway prompt** and paste into chat for source-linked summaries.
+1. **Curate and refresh**: Open **RSS subscriptions** from the sidebar, filter with category pills or search (toggle **Zine / List** anytime), then use the refresh button to fetch every feed; the latest 5 articles are cached locally.
+2. **Read inside DSH**: Click any headline to open the in-app reader with the full article text and images; close it with Back or Escape.
+3. **Morph-expand into the Reader Sheet**: Click any card to expand smoothly into the centered Reader Sheet, inspect cached articles, edit categories, or collapse back to the desk.
+4. **Copy AI briefing prompts**: Click **Copy daily briefing prompt** or **Copy 3-takeaway prompt** and paste into chat for source-linked summaries.
 
 ### Ready-to-copy prompts
 
@@ -60,7 +61,7 @@ For the web profile, replace `desktop` with `web` and restart DSH. Requires DSH 
 ## Before you start
 
 - A single feed can use its own HTTP, HTTPS or SOCKS5 proxy. [Hacker News example](docs/USAGE.en.md#proxy).
-- Publisher listing and removal: [catalog policy](docs/CATALOG-POLICY.en.md); full configuration: [full reference](https://github.com/STARDUSTLC666/dsh-rss/blob/master/docs/REFERENCE.en.md).
+- Refresh results are cached at `$DSH_HOME/data/dsh-rss/articles.json`; full configuration: [full reference](https://github.com/STARDUSTLC666/dsh-rss/blob/master/docs/REFERENCE.en.md).
 
 ## Plugin updates
 

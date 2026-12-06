@@ -4,11 +4,12 @@ import { Readable } from 'node:stream'
 import { EventEmitter } from 'node:events'
 import type { RssSettingsScope } from './tools.js'
 import type { ResolvedRssConfig } from './config.js'
-import { publicFeed, sameFeedUrl, type Feed } from './feeds.js'
+import { publicFeed, sameFeedUrl, articleLink, type Feed } from './feeds.js'
 import { assertHttpUrl, type FetchLike, type DnsLookupLike } from './network.js'
 import { buildOpml, parseOpml, importOpmlFeeds } from './opml.js'
 import { feedId, subscriptionSnapshot, mutateSubscriptions, recentFeedChecks, readRssFeed, SubscriptionError } from './subscriptions.js'
-import { recommendedSources, sourceCategories, articleLink } from './catalog.js'
+import { createArticleCache, type ArticleCache } from './cache.js'
+import { readArticlePage } from './reader.js'
 
 export const RSS_SETTINGS_ROUTE = '/_dsh/dsh-rss/subscriptions'
 export const RSS_API_ROUTE = '/api/dsh-rss/subscriptions'
@@ -86,15 +87,19 @@ function readBody(req: IncomingMessage, signal: AbortSignal): Promise<Record<str
 
 export function createRssSettingsBackend(
   config: ResolvedRssConfig, scope: RssSettingsScope,
-  options: { writable?: () => boolean; fetchImpl?: FetchLike; lookupImpl?: DnsLookupLike } = {},
+  options: { writable?: () => boolean; fetchImpl?: FetchLike; lookupImpl?: DnsLookupLike; cache?: ArticleCache } = {},
 ) {
   const writable = () => options.writable?.() !== false
+  const cache = options.cache ?? createArticleCache()
   const snapshot = () => {
     const state = subscriptionSnapshot(scope)
     const checks = recentFeedChecks(scope)
-    return { revision: state.revision, writable: writable(), feeds: state.feeds.map(feed => ({ ...publicFeed(feed), id: feedId(feed.url), check: checks.get(feed.url) ?? null })),
-      catalog: { categories: sourceCategories, sources: recommendedSources.map(source => ({ ...source,
-        subscribed: state.feeds.some(feed => sameFeedUrl(feed.url, source.url)), check: checks.get(source.url) ?? null })) } }
+    return { revision: state.revision, writable: writable(), feeds: state.feeds.map(feed => {
+      const cached = cache.get(feed.url)
+      const check = checks.get(feed.url) ?? (cached ? { checkedAt: cached.checkedAt, ok: true, entryCount: cached.entryCount } : null)
+      return { ...publicFeed(feed), id: feedId(feed.url), check,
+        articles: cached ? { checkedAt: cached.checkedAt, entryCount: cached.entryCount, entries: cached.entries } : null }
+    }) }
   }
   const find = (feeds: Feed[], id: string) => {
     const feed = feeds.find(feed => feedId(feed.url) === id)
@@ -104,6 +109,20 @@ export function createRssSettingsBackend(
   const check = (url: string, signal: AbortSignal, subscription?: Feed) => {
     assertHttpUrl(url)
     return readRssFeed(scope, url, config, { signal }, options.fetchImpl, options.lookupImpl, subscription)
+  }
+  const previewEntries = (parsed: { entries: Array<{ title: string; link: string; pubDate: string; summary?: string }> }, finalUrl: string) =>
+    parsed.entries.slice(0, 5).map(entry => ({
+      title: entry.title.slice(0, 400),
+      link: articleLink(entry.link, finalUrl),
+      pubDate: entry.pubDate.slice(0, 64),
+      ...(entry.summary ? { summary: entry.summary.slice(0, 500) } : {}),
+    }))
+  /** 刷新成功后同时写本地缓存，未刷新/重启后工作台直接读取。 */
+  const rememberFeed = (url: string, name: string, parsed: { feed: { title: string }; entries: Array<{ title: string; link: string; pubDate: string; summary?: string }> }, finalUrl: string) => {
+    const checkedAt = new Date().toISOString()
+    const entries = previewEntries(parsed, finalUrl)
+    cache.remember(url, { url, name, checkedAt, entryCount: parsed.entries.length, entries })
+    return { feedId: feedId(url), checkedAt, title: parsed.feed.title, entryCount: parsed.entries.length, entries }
   }
   const preview = (args: Record<string, unknown>) => {
     const opml = text(args, 'opml')
@@ -122,22 +141,43 @@ export function createRssSettingsBackend(
     const action = text(args, 'action')
     if (action === 'export') return { opml: buildOpml(subscriptionSnapshot(scope).feeds) }
     if (action === 'preview') return { preview: preview(args) }
-    if (action === 'previewSource' || action === 'previewFeed') {
-      const source = action === 'previewSource' ? recommendedSources.find(source => source.id === text(args, 'sourceId')) : undefined
-      if (action === 'previewSource' && !source) throw new SubscriptionError('这个推荐源不存在，请刷新目录。')
-      const feed = action === 'previewFeed' ? find(subscriptionSnapshot(scope).feeds, text(args, 'id')) : undefined
-      // Resolve the saved/catalog ID, never a URL supplied alongside it. Preview
-      // shares the existing SSRF, redirect, size, timeout and cancellation gates.
-      const { parsed, finalUrl } = await check(source?.url ?? feed!.url, signal)
-      return { [action === 'previewSource' ? 'sourcePreview' : 'feedPreview']: { ...(source ? { sourceId: source.id } : { feedId: feedId(feed!.url) }), checkedAt: new Date().toISOString(), title: parsed.feed.title,
-        entryCount: parsed.entries.length, entries: parsed.entries.slice(0, 5).map(entry => ({
-          title: entry.title.slice(0, 400), link: articleLink(entry.link, finalUrl), pubDate: entry.pubDate.slice(0, 64),
-        })) } }
+    if (action === 'previewFeed') {
+      const feed = find(subscriptionSnapshot(scope).feeds, text(args, 'id'))
+      // Preview shares the existing SSRF, redirect, size, timeout and cancellation gates.
+      const { parsed, finalUrl } = await check(feed.url, signal, feed)
+      return { feedPreview: rememberFeed(feed.url, feed.name, parsed, finalUrl) }
     }
     if (action === 'check') {
       const url = text(args, 'id') ? find(subscriptionSnapshot(scope).feeds, text(args, 'id')).url : text(args, 'url')
       const { parsed } = await check(url, signal)
       return { check: { ok: true, title: parsed.feed.title, entryCount: parsed.entries.length } }
+    }
+    if (action === 'refreshAll') {
+      const feeds = subscriptionSnapshot(scope).feeds
+      const results: Array<{ id: string; name: string; ok: boolean; entryCount?: number; error?: string }> = new Array(feeds.length)
+      let cursor = 0
+      const worker = async (): Promise<void> => {
+        while (cursor < feeds.length) {
+          const index = cursor++
+          const feed = feeds[index]
+          try {
+            const { parsed, finalUrl } = await check(feed.url, signal, feed)
+            rememberFeed(feed.url, feed.name, parsed, finalUrl)
+            results[index] = { id: feedId(feed.url), name: feed.name || feed.url, ok: true, entryCount: parsed.entries.length }
+          } catch (error) {
+            results[index] = { id: feedId(feed.url), name: feed.name || feed.url, ok: false, error: error instanceof Error ? error.message : String(error) }
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, feeds.length) }, () => worker()))
+      signal.throwIfAborted()
+      const failed = results.filter(item => !item.ok)
+      return { refresh: { checkedAt: new Date().toISOString(), total: feeds.length, ok: feeds.length - failed.length, failed: failed.length, feeds: results } }
+    }
+    if (action === 'readArticle') {
+      const url = text(args, 'url')
+      assertHttpUrl(url)
+      return { article: await readArticlePage(url, config, { signal }, options.fetchImpl, options.lookupImpl) }
     }
     if (!['add', 'edit', 'remove', 'import'].includes(action)) throw new SubscriptionError('未知的操作。')
     if (!writable()) throw new SubscriptionError('当前配置是只读的，无法保存订阅。', 403, 'readonly')
@@ -158,6 +198,7 @@ export function createRssSettingsBackend(
       result = await mutateSubscriptions(scope, feeds => {
         signal.throwIfAborted()
         const target = find(feeds, text(args, 'id'))
+        cache.forget(target.url)
         return { feeds: feeds.filter(feed => feed !== target), value: { removed: target.name || target.url } }
       }, revision)
     } else {
@@ -171,6 +212,7 @@ export function createRssSettingsBackend(
       result = await mutateSubscriptions(scope, feeds => {
         signal.throwIfAborted()
         const previous = action === 'edit' ? find(feeds, text(args, 'id')) : undefined
+        if (previous && !sameFeedUrl(previous.url, url)) cache.forget(previous.url)
         if (feeds.some(feed => feed !== previous && sameFeedUrl(feed.url, url))) {
           throw new SubscriptionError('这个地址已经订阅，请编辑现有订阅。', 409, 'duplicate')
         }

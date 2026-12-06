@@ -141,3 +141,14 @@ export function findFeedsByName(feeds: Feed[], name: string): Feed[] {
   const needle = name.trim().toLowerCase()
   return feeds.filter((feed) => feed.name.trim().toLowerCase() === needle)
 }
+
+/** Shielded article/image link: only credential-free HTTP(S) URLs survive. */
+export function articleLink(value: string | null | undefined, base?: string): string {
+  if (!value || value.length > 4096) return ''
+  try {
+    const url = new URL(value, base)
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''
+  } catch {
+    return ''
+  }
+}

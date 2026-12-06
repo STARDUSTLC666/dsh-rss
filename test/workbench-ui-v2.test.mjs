@@ -170,7 +170,7 @@ function createMockEnv({ withHostPrimitives = false, storageThrows = false, init
   const rawBundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   const instrumented = rawBundle.replace(
     "return { apply, inject: ['slots', 'locale'] };",
-    "return { apply, inject: ['slots', 'locale'], probe: { W, Panel, RssFeedBrowser, RssCatalog, RssArticlePreview } };",
+    "return { apply, inject: ['slots', 'locale'], probe: { W, Panel, RssFeedBrowser, RssArticlePreview } };",
   )
 
   runInNewContext(instrumented, {
@@ -374,15 +374,16 @@ test('13-style theme switcher & 8-font switcher sync localStorage, custom events
     ['arcade', 'auto', 'songkai', 'fangsong', 'poster', 'retro98', 'serif', 'modern'],
   )
 
-  // Article preview external link carries data-dsh-icon="external" and [data-dsh-serif]
+  // Article preview opens the in-app reader instead of an external link
   const previewTree = env.expand(env.React.createElement(RssArticlePreview, {
     value: {
       checkedAt: '2026-11-17T12:00:00Z',
       entries: [{ title: 'DeepSeek Harness 0.2.2', link: 'https://example.com/post', pubDate: '2026-11-17T10:00:00Z' }],
     },
   }))
-  const externalIcons = env.findAll(previewTree, n => n.type === 'svg' && n.props['data-dsh-icon'] === 'external')
-  assert.equal(externalIcons.length, 1)
+  const articleButtons = env.findAll(previewTree, n => n.type === 'button' && n.props?.className === 'rss-article-link')
+  assert.equal(articleButtons.length, 1)
+  assert.equal(articleButtons[0].props.children, 'DeepSeek Harness 0.2.2')
   assert.ok(env.findAll(previewTree, n => Object.hasOwn(n.props || {}, 'data-dsh-serif')).length >= 1)
 
   // Simulate portaled dialog outer element and verify createOverlaySyncRef + live style & font sync
@@ -597,7 +598,7 @@ test('My feeds 1-click AI briefing prompts & interactive CoachmarkTour (? 引导
   const arrow = env.findAll(tourDialog, n => Object.hasOwn(n.props || {}, 'data-tour-arrow'))[0]
   assert.ok(arrow, 'CoachmarkTour renders directional [data-tour-arrow]')
 
-  // Advance through all 5 bespoke steps and verify Step 3 inline AI briefing prompt copy + localStorage 'done' persistence
+  // Advance through all 4 bespoke steps and verify Step 3 inline AI briefing prompt copy + localStorage 'done' persistence
   assert.equal(tourDialog.props['data-tour-card'], 'zine-strip')
   let nextBtn = env.findAll(tourDialog, n => Object.hasOwn(n.props || {}, 'data-tour-next'))[0]
   nextBtn.props.onClick() // -> step 1 (点击画报卡片 · 原地展开阅读)
@@ -616,12 +617,6 @@ test('My feeds 1-click AI briefing prompts & interactive CoachmarkTour (? 引导
   tourPromptBtn.props.onClick()
   await new Promise(r => setTimeout(r, 10))
   assert.equal(copied.at(-1), '汇总我订阅源里今天的重点更新，按主题提炼要点并附上原文链接')
-
-  nextBtn = env.findAll(tourDialog, n => Object.hasOwn(n.props || {}, 'data-tour-next'))[0]
-  nextBtn.props.onClick() // -> step 3 (推荐来源目录、自定义添加与 OPML 迁移)
-  panelTree = env.rerenderTree(() => env.React.createElement(Panel, { workbench: true }))
-  tourDialog = env.findAll(panelTree, n => n.props?.role === 'dialog' && n.props?.['aria-modal'] === 'false')[0]
-  assert.equal(tourDialog.props['data-tour-card'], 'catalog-opml')
 
   nextBtn = env.findAll(tourDialog, n => Object.hasOwn(n.props || {}, 'data-tour-next'))[0]
   nextBtn.props.onClick() // -> step 4 (13 套工作台风格与 8 套字体搭配)

@@ -460,7 +460,7 @@ function renderHealth(_args: unknown, value: unknown): ContentBlock[] {
     hints.push('解析器自检失败：解析器无法处理内置样例，先重新安装或升级 dsh-rss；仍有问题时把 DSH 日志里的 [dsh-rss] 告警一起提 issue。')
   }
   if (feedCount === 0) {
-    hints.push('还没有订阅源：在对话里用 rss_add 添加，或从工作台「推荐订阅源」选一个先预览再订阅（推荐目录不会自动订阅）。')
+    hints.push('还没有订阅源：在对话里用 rss_add 添加，或在「RSS 订阅」工作台手动输入地址、导入 OPML。')
   }
   if (hints.length > 0) {
     lines.push('', '建议：')

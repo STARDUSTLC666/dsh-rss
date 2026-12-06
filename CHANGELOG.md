@@ -1,5 +1,16 @@
 # 更新记录
 
+## 0.14.0 (2026-12-06)
+
+- 移除「推荐订阅源」目录模块及其 API、样式与文档，工作台只保留「我的订阅」「导入与导出」。
+- 修复全局刷新订阅没有效果：刷新按钮此前只重新读取设置列表，现在会真正抓取全部订阅，并逐个报告失败原因。
+- 新增本地文章缓存：每次成功刷新后把每个订阅最近 5 篇文章写入 `$DSH_HOME/data/dsh-rss/articles.json`，未刷新或重启 DSH 后直接回显。
+- 新增内置阅读器：点击文章标题即可在 DSH 内抓取并阅读正文与图片，不再跳转外部网页；移除了网页入口。
+- Remove the recommended-feed catalog module, its API, styles and docs; the workbench now has My feeds and Import/export only.
+- Fix the global refresh action, which used to only reload the settings list; it now fetches every feed and reports per-feed failures.
+- Cache the latest 5 articles per feed in `$DSH_HOME/data/dsh-rss/articles.json` and restore them before the next refresh or after a DSH restart.
+- Add an in-app reader for article text and images, replacing the external webpage entry.
+
 ## 0.13.0 (2026-11-28)
 
 - 修复单个订阅的 `proxyUrl` 被忽略或在编辑时丢失的问题。工具和工作台现支持逐源 HTTP、HTTPS 与 SOCKS5 代理，OPML 导出不包含代理地址。

@@ -6,7 +6,7 @@
 
 ![dsh-rss whale girl plugin cover](https://raw.githubusercontent.com/STARDUSTLC666/dsh-rss/master/assets/cover-whale-girl.png)
 
-Choose, organize and read RSS or Atom subscriptions in DSH. Browse a categorized feed catalog, search entries, manage subscriptions and import or export OPML; browsing a source does not subscribe automatically.
+Choose, organize and read RSS or Atom subscriptions in DSH. Refresh all feeds, cache the latest articles locally, read full articles in the built-in reader, search entries, and import or export OPML.
 
 [![npm](https://img.shields.io/npm/v/dsh-rss)](https://www.npmjs.com/package/dsh-rss) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-downloads.svg)](https://www.npmjs.com/package/dsh-rss) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-total-downloads.svg)](https://www.npmjs.com/package/dsh-rss)
 
@@ -19,8 +19,9 @@ Open the workbench from the native DSH sidebar. See the [workbench guide](WORKBE
 ## What it does
 
 - Add feeds, read articles and fetch updates.
-- Choose from five catalog categories, preview recent articles and subscribe, or enter a URL.
-- Import or export OPML and retain article content.
+- Refresh every feed and cache the latest 5 articles locally; cached results survive a DSH restart.
+- Click a headline to read the article text and images in the in-app reader instead of opening a webpage.
+- Import or export OPML.
 - Use a feed panel and optional plugin-level proxy configuration.
 
 ## Install
@@ -35,9 +36,9 @@ For the web version, replace `desktop` with `web`. Restart DSH after installatio
 
 ## Start using it
 
-1. Open RSS in the sidebar; browse catalog categories or prepare your own RSS/Atom URL or OPML file.
-2. Preview the sources and explicitly subscribe or import. Browsing the catalog alone does not subscribe.
-3. Refresh subscriptions, filter by category or keywords, and open the content you need.
+1. Open RSS in the sidebar and add your own RSS/Atom URL or import OPML.
+2. Use the refresh button to fetch every feed; the latest 5 articles per feed are cached locally.
+3. Filter by category or keywords and click a headline to read it in the built-in reader.
 4. Ask for summaries of content actually read when needed; export OPML backups and manage subscriptions you no longer need.
 
 ## Requirements and configuration
@@ -49,7 +50,6 @@ Detailed configuration, tool arguments and troubleshooting are in the [usage gui
 ## Documentation
 
 - [Usage and troubleshooting](USAGE.en.md)
-- [Suggest a feed and catalog criteria](CATALOG.md)
 - [Changelog](../CHANGELOG.md)
 - [Validation scope and history](VALIDATION.md)
 - [Report a problem or suggest a feature](https://github.com/STARDUSTLC666/dsh-rss/issues)
