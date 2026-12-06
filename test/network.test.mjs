@@ -15,6 +15,73 @@ test('private IPv4, IPv6 and mapped IPv4 addresses are blocked', () => {
   for (const address of ['93.184.216.34', '2606:4700:4700::1111']) assert.equal(isBlockedNetworkAddress(address), false)
 })
 
+test('NAT64, 6to4, Teredo, site-local and 192.0.0.0/24 addresses are blocked', () => {
+  for (const address of [
+    // NAT64 well-known prefix 64:ff9b::/96: judged by the embedded IPv4.
+    '64:ff9b::7f00:1', '64:ff9b::10.0.0.1', '64:ff9b::c0a8:101', '64:ff9b::a9fe:a9fe', '64:ff9b::', '64:ff9b::c000:aa',
+    '[64:ff9b::7f00:1]', '64:FF9B::7F00:1',
+    // Local-use NAT64 64:ff9b:1::/48, 6to4 2002::/16 and Teredo 2001::/32: blocked whatever IPv4 they embed.
+    '64:ff9b:1::5db8:d822', '64:ff9b:1:ffff:ffff:ffff:ffff:ffff',
+    '2002::', '2002:5db8:d822::1', '2002:c0a8:101::1', '2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2001::', '2001:0:4136:e378:8000:63bf:3fff:fdd2', '2001:0:ffff:ffff:ffff:ffff:ffff:ffff',
+    // Deprecated site-local fec0::/10.
+    'fec0::1', 'fec0:0:0:ffff::1', 'feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    // IETF protocol assignments 192.0.0.0/24, also as a mapped address.
+    '192.0.0.0', '192.0.0.1', '192.0.0.170', '192.0.0.255', '::ffff:192.0.0.8',
+  ]) assert.equal(isBlockedNetworkAddress(address), true, address)
+})
+
+test('IPv6 outside 2000::/3, non-global blocks inside it and documentation ranges are blocked', () => {
+  for (const address of [
+    // Outside global unicast 2000::/3: discard-only, dummy prefix, SIIT, SRv6 SIDs and unassigned space.
+    '100::1', '100:0:0:1::1', '::ffff:0:7f00:1', '5f00::1', '1::1', '64:ff9b:2::1',
+    '1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', '4000::', 'dead:beef::1',
+    // IETF protocol assignments 2001::/23, its anycast exceptions included, and both IPv6 documentation ranges.
+    '2001:1::1', '2001:2::1', '2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2001:db8::1', '3fff::1', '3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff',
+    // IPv4 documentation ranges, also as a mapped address.
+    '192.0.2.1', '198.51.100.1', '203.0.113.1', '::ffff:203.0.113.1',
+  ]) assert.equal(isBlockedNetworkAddress(address), true, address)
+})
+
+test('global unicast addresses next to the new ranges stay allowed', () => {
+  for (const address of [
+    // What DNS64 returns for a site that only has the public IPv4 93.184.216.34.
+    '64:ff9b::5db8:d822', '64:ff9b::93.184.216.34',
+    // First and last addresses of 2000::/3.
+    '2000::1', '3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    // Right after 2001::/23 and 2001:db8::/32, and further into 2001::/16.
+    '2001:200::1', '2001:db9::1', '2001:4860:4860::8888',
+    // Right after 6to4's 2002::/16 and the documentation range 3fff::/20.
+    '2003::1', '3fff:1000::1',
+    // Next to 192.0.0.0/24 and the IPv4 documentation ranges.
+    '192.0.1.1', '192.0.3.1', '198.51.101.1', '203.0.112.1',
+  ]) assert.equal(isBlockedNetworkAddress(address), false, address)
+})
+
+test('DNS answers in the new ranges never reach fetch, a DNS64 answer for a public IPv4 does', async () => {
+  for (const address of ['64:ff9b::a9fe:a9fe', '64:ff9b:1::5db8:d822', '2002:5db8:d822::1',
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2', 'fec0::1', '5f00::1', '2001:db8::1', '192.0.0.1', '203.0.113.5']) {
+    let fetches = 0
+    await assert.rejects(fetchFeedXml(url, cfg, undefined, async () => { fetches++; return new Response('') },
+      async () => [{ address, family: address.includes(':') ? 6 : 4 }]), /非公网地址/, address)
+    assert.equal(fetches, 0, address)
+  }
+  const dns64 = async () => [{ address: '64:ff9b::5db8:d822', family: 6 }]
+  assert.equal((await fetchFeedXml(url, cfg, undefined, async () => new Response('<rss>via NAT64</rss>'), dns64)).xml, '<rss>via NAT64</rss>')
+})
+
+test('NAT64 literals of private IPv4 addresses are refused, also as redirect targets', async () => {
+  const never = async () => { assert.fail('network must not start') }
+  await assert.rejects(fetchFeedXml('http://[64:ff9b::7f00:1]/rss', cfg, undefined, never, never), /默认禁止访问.*64:ff9b::7f00:1/)
+  let fetches = 0
+  await assert.rejects(fetchFeedXml(url, cfg, undefined, async () => {
+    fetches++
+    return new Response('', { status: 302, headers: { location: 'http://[64:ff9b::a9fe:a9fe]/latest/meta-data/' } })
+  }, publicLookup), /默认禁止访问/)
+  assert.equal(fetches, 1)
+})
+
 test('DNS resolving to a private address never reaches fetch', async () => {
   let fetches = 0
   await assert.rejects(fetchFeedXml(url, cfg, undefined, async () => { fetches++; return new Response('') }, async () => [{ address: '127.0.0.1', family: 4 }]), /非公网地址/)
