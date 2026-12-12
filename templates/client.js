@@ -23,8 +23,8 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
             save: ['保存订阅', 'Save feed'], saving: ['正在处理…', 'Working…'], cancel: ['取消', 'Cancel'], close: ['关闭', 'Close'], edit: ['编辑', 'Edit'], remove: ['移除', 'Remove'], check: ['检查可用性', 'Check feed'],
             empty: ['还没有订阅', 'No subscriptions yet'], emptyHint: ['从推荐目录选几个感兴趣的来源，也可以输入 RSS/Atom 地址或导入 OPML。', 'Choose sources from the recommended catalog, enter an RSS/Atom URL, or import OPML.'], noMatch: ['没有匹配项，试试清空筛选。', 'No matches. Try clearing the filters.'], clear: ['清空筛选', 'Clear filters'],
             readonly: ['当前配置为只读。你可以查看、检查和导出订阅。', 'These settings are read-only. You can view, check and export feeds.'],
-            pending: ['本次运行尚未检查', 'Not checked during this run'], entries: ['篇文章', 'articles'], checked: ['检查通过', 'Check passed'], failed: ['检查失败', 'Check failed'],
-            statusHint: ['检查记录仅保留在本次 DSH 运行中；导入不会自动抓取所有订阅。', 'Check history lasts for this DSH run. Import does not fetch every feed.'],
+            pending: ['尚未刷新', 'Not refreshed yet'], entries: ['篇文章', 'articles'], checked: ['检查通过', 'Check passed'], failed: ['检查失败', 'Check failed'],
+            statusHint: ['刷新结果会保存在本地，重启 DSH 后仍可查看最近 5 篇文章。', 'Refresh results are cached locally; the latest 5 articles remain after a DSH restart.'],
             deleteTitle: ['移除这个订阅？', 'Remove this feed?'], deleteHint: ['只移除订阅，不会删除原网站的文章。', 'This removes the subscription; the original articles remain on the website.'],
             opml: ['OPML 文本', 'OPML text'], file: ['选择 OPML 文件', 'Choose OPML file'], importHint: ['选择文件或粘贴内容，先预览，再确认导入。最多 1 MiB。', 'Choose a file or paste its content, preview, then confirm. Maximum 1 MiB.'],
             update: ['用导入文件的名称和分类更新重复订阅', 'Update duplicate names and categories from this file'], preserve: ['默认保留现有订阅的名称和分类。', 'Existing names and categories are preserved by default.'],
@@ -111,12 +111,14 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
             const [opml, setOpml] = useState(''), [updateExisting, setUpdateExisting] = useState(false), [preview, setPreview] = useState(null);
             const [catalogQuery, setCatalogQuery] = useState(''), [catalogCategory, setCatalogCategory] = useState('*'), [catalogLanguage, setCatalogLanguage] = useState('*');
             const [sourcePreviews, setSourcePreviews] = useState({});
+            const [reading, setReading] = useState(null);
+            const [previews, setPreviews] = useState({});
             const categoryListId = typeof useId === 'function' ? useId() : 'rss-cat-list';
             const feedFormId = categoryListId + '-form';
             const rssTabsId = categoryListId + '-tabs';
             const controller = useRef(null), trigger = useRef(null);
             // Update protection: dsh-rss
-            __stardustUpdatesGuard(React, "dsh-rss", { dirty: !!opml.trim(), busy: !!busy || !!modal });
+            __stardustUpdatesGuard(React, "dsh-rss", { dirty: !!opml.trim(), busy: !!busy || !!modal || !!reading });
 
             useEffect(() => { listeners.add(setLanguage); return () => listeners.delete(setLanguage); }, []);
             useEffect(() => { void run(null); return () => controller.current?.abort(); }, []);
@@ -214,6 +216,18 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                 (catalogCategory === '*' || source.category === catalogCategory) &&
                 (catalogLanguage === '*' || source.language === catalogLanguage) &&
                 (source.name + ' ' + source.url + ' ' + (source.description || []).join(' ')).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
+            const articlesOf = feed => (feed && (previews[feed.id] || feed.articles)) || null;
+            function openArticle(feed, entry) {
+                if (!entry || !entry.link) return;
+                setReading({ feed, entry });
+            }
+            function refreshAll() {
+                return run('refreshAll', {}, value => {
+                    setPreviews({});
+                    const summary = value.refresh || { total: 0, ok: 0, failed: 0 };
+                    setNotice(rssText('已刷新 ' + summary.ok + '/' + summary.total + ' 个订阅' + (summary.failed ? '，' + summary.failed + ' 个失败' : '') + '。', 'Refreshed ' + summary.ok + '/' + summary.total + ' feeds' + (summary.failed ? '; ' + summary.failed + ' failed' : '') + '.'));
+                });
+            }
             const filtered = feeds.filter(feed =>
                 (category === '*' || feed.category === category) &&
                 (feed.name + ' ' + feed.url).toLowerCase().includes(query.trim().toLowerCase()));
@@ -300,7 +314,7 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                 }),
                 tourSteps: rssTourSteps,
                 tourStorageKey: 'dsh-rss.tour.v1',
-                modalOpen: Boolean(modal),
+                modalOpen: Boolean(modal) || Boolean(reading),
                 onTourCopyPrompt: async text => {
                     const ok = await W.writeClipboardText(text);
                     if (ok) {
@@ -311,7 +325,7 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                 actions: h(React.Fragment, null,
                     h(W.Button, { icon: 'plus', variant: 'primary', 'data-tour': 'rss-add', disabled: !writable || !!busy, onClick: event => open('feed', null, event) }, t('add')),
                     h(W.Button, { icon: 'rss', 'data-tour': 'rss-recommended', disabled: !state || !!busy, onClick: () => setActiveTab('catalog') }, t('recommended')),
-                    h(W.IconButton, { icon: 'refresh', spinning: busy === 'load', label: t('refresh'), disabled: !!busy, onClick: () => run(null) })),
+                    h(W.IconButton, { icon: 'refresh', spinning: busy === 'refreshAll', label: t('refresh'), disabled: !!busy, onClick: refreshAll })),
             },
                 h('style', { 'data-plugin-css': 'dsh-rss/workbench' }, RSS_WORKBENCH_CSS),
                 state && !writable ? h(W.Status, { tone: 'warn' }, t('readonly')) : null,
@@ -340,6 +354,11 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                         run,
                         open,
                         setNotice,
+                        previews,
+                        setPreviews,
+                        refreshAll,
+                        articlesOf,
+                        onOpenArticle: openArticle,
                         onOpenCatalog: () => setActiveTab('catalog'),
                         onOpenTransfer: () => setActiveTab('transfer'),
                     })
@@ -392,6 +411,7 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                                         setNotice(`${t('imported')} · ${t('new')} ${value.result.addedCount} · ${t('duplicates')} ${value.result.existedCount} · ${t('invalid')} ${value.result.skippedCount}`);
                                     }),
                                 }, t(busy === 'import' ? 'saving' : 'confirm')) : null)))),
+                reading ? h(RssReader, { feed: reading.feed, entry: reading.entry, onClose: () => setReading(null) }) : null,
                 modal ? h(W.Dialog, {
                     title: modal.type === 'remove' ? t('deleteTitle') : modal.feed ? t('edit') : t('add'),
                     tone: modal.type === 'remove' ? 'warn' : undefined,

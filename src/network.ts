@@ -173,13 +173,24 @@ async function resolvePublicUrl(url: URL, cfg: ResolvedRssConfig, lookupImpl: Dn
   return addresses
 }
 
-export async function fetchFeedXml(
+const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*'
+
+export interface FetchDocumentOptions {
+  accept?: string
+  fetchImpl?: FetchLike
+  lookupImpl?: DnsLookupLike
+}
+
+/** 抓取任意文本资源（订阅源 XML 或文章 HTML），复用地址校验、重定向、体积与取消边界。 */
+export async function fetchDocument(
   url: string,
   cfg: ResolvedRssConfig,
   exec: RssToolExecution | undefined,
-  fetchImpl?: FetchLike,
-  lookupImpl: DnsLookupLike = async (hostname) => await lookup(hostname, { all: true, verbatim: true }),
-): Promise<{ xml: string; finalUrl: string }> {
+  options: FetchDocumentOptions = {},
+): Promise<{ text: string; finalUrl: string; contentType: string }> {
+  const fetchImpl = options.fetchImpl
+  const lookupImpl = options.lookupImpl ?? (async (hostname: string) => await lookup(hostname, { all: true, verbatim: true }))
+  const accept = options.accept ?? FEED_ACCEPT
   let currentUrl = parseHttpUrl(url)
   const signal = mergedSignal(cfg.timeoutMs, exec?.signal)
   let response: Response | undefined
@@ -197,7 +208,7 @@ export async function fetchFeedXml(
         response = await (fetchImpl ?? transport!.fetch)(currentUrl.href, {
           headers: {
             'user-agent': cfg.userAgent,
-            accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+            accept,
           },
           redirect: 'manual',
           signal,
@@ -224,18 +235,30 @@ export async function fetchFeedXml(
     }
     const reportedUrl = response.url === '' ? currentUrl : parseHttpUrl(response.url)
     if (reportedUrl.href !== currentUrl.href) await validate(reportedUrl)
-    let xml: string
+    let text: string
     try {
-      xml = await readResponseText(response, cfg.maxBodyBytes, signal)
+      text = await readResponseText(response, cfg.maxBodyBytes, signal)
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof Error && error.message.includes('字节上限')) throw error
       throw new Error('读取订阅源内容失败：' + (error instanceof Error ? error.message : String(error)))
     }
-    xml = xml.replace(/^\uFEFF/, '')
-    return { xml, finalUrl: reportedUrl.href }
+    text = text.replace(/^\uFEFF/, '')
+    return { text, finalUrl: reportedUrl.href, contentType: response.headers.get('content-type') || '' }
   } finally {
     await response?.body?.cancel().catch(() => {})
     await transport?.dispose()
   }
+}
+
+/** 订阅源 XML：保持原有签名与返回值。 */
+export async function fetchFeedXml(
+  url: string,
+  cfg: ResolvedRssConfig,
+  exec: RssToolExecution | undefined,
+  fetchImpl?: FetchLike,
+  lookupImpl?: DnsLookupLike,
+): Promise<{ xml: string; finalUrl: string }> {
+  const { text, finalUrl } = await fetchDocument(url, cfg, exec, { fetchImpl, lookupImpl })
+  return { xml: text, finalUrl }
 }

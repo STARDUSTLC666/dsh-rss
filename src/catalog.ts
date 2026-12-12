@@ -39,11 +39,4 @@ export const recommendedSources: readonly RecommendedSource[] = [
   { id: 'xkcd', name: 'xkcd', url: 'https://xkcd.com/rss.xml', website: 'https://xkcd.com/', category: 'interests', language: 'en', description: ['关于科学、技术和日常生活的漫画更新。', 'Comics about science, technology and everyday life.'] },
 ]
 
-/** Feed-provided links stay text-only or become ordinary HTTP(S) links. */
-export function articleLink(value: string, base: string): string {
-  if (!value || value.length > 4096) return ''
-  try {
-    const url = new URL(value, base)
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''
-  } catch { return '' }
-}
+export { articleLink } from './feeds.js'

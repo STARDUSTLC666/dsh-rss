@@ -1,6 +1,8 @@
 # 更新记录
 
-## Unreleased
+## 0.14.0 (2026-12-12)
+
+- 整合 @imurbird 在 #7 贡献的全量刷新、最近 5 篇缓存和内置阅读，保留推荐目录、导入导出和原文入口。图片由读者自行选择打开。
 
 - 默认的地址检查改为以 IANA 特殊用途地址登记表为准。IPv6 只放行全球单播 `2000::/3`，其中的 `2001::/23`（含 Teredo）、6to4 `2002::/16` 和文档地址 `2001:db8::/32`、`3fff::/20` 也会拒绝，NAT64 本地前缀 `64:ff9b:1::/48`、已弃用的站点本地地址 `fec0::/10` 和未分配的地址都不再放行。IPv4 新增拒绝 `192.0.0.0/24` 和文档地址 `192.0.2.0/24`、`198.51.100.0/24`、`203.0.113.0/24`。NAT64 知名前缀 `64:ff9b::/96` 按其中嵌入的 IPv4 判断，纯 IPv6 网络经 DNS64 访问公网订阅不受影响。
 - The default address check now follows IANA's special-purpose address registries. IPv6 is limited to global unicast `2000::/3`, minus `2001::/23` (including Teredo), 6to4 `2002::/16` and the documentation ranges `2001:db8::/32` and `3fff::/20`, so the local-use NAT64 prefix `64:ff9b:1::/48`, deprecated site-local `fec0::/10` and unassigned addresses are refused. IPv4 also refuses `192.0.0.0/24` and the documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`. Addresses in the well-known NAT64 prefix `64:ff9b::/96` are judged by their embedded IPv4 address, so IPv6-only networks with DNS64 still reach public feeds.

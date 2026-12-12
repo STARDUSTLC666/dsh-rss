@@ -385,6 +385,14 @@ test('13-style theme switcher & 8-font switcher sync localStorage, custom events
   assert.equal(externalIcons.length, 1)
   assert.ok(env.findAll(previewTree, n => Object.hasOwn(n.props || {}, 'data-dsh-serif')).length >= 1)
 
+  let opened
+  const inApp = env.expand(env.React.createElement(RssArticlePreview, {
+    feed: { id: 'one' }, onOpenArticle: (feed, article) => { opened = [feed.id, article.title] },
+    value: { entries: [{ title: 'News', link: 'https://example.com/article' }] },
+  }))
+  env.findAll(inApp, n => n.type === 'button' && n.props.className === 'rss-article-link')[0].props.onClick()
+  assert.deepEqual(opened, ['one', 'News'])
+
   // Simulate portaled dialog outer element and verify createOverlaySyncRef + live style & font sync
   const outerDialogDom = env.makeDomElement('div', { role: 'dialog' })
   const innerDialogDom = env.makeDomElement('div', {}, outerDialogDom)

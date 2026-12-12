@@ -4,12 +4,14 @@ import type { RssSettingsScope } from './tools.js';
 import type { ResolvedRssConfig } from './config.js';
 import { type FetchLike, type DnsLookupLike } from './network.js';
 import { sourceCategories } from './catalog.js';
+import { type ArticleCache } from './cache.js';
 export declare const RSS_SETTINGS_ROUTE = "/_dsh/dsh-rss/subscriptions";
 export declare const RSS_API_ROUTE = "/api/dsh-rss/subscriptions";
 export declare function createRssSettingsBackend(config: ResolvedRssConfig, scope: RssSettingsScope, options?: {
     writable?: () => boolean;
     fetchImpl?: FetchLike;
     lookupImpl?: DnsLookupLike;
+    cache?: ArticleCache;
 }): {
     snapshot: () => {
         revision: string;
@@ -17,6 +19,11 @@ export declare function createRssSettingsBackend(config: ResolvedRssConfig, scop
         feeds: {
             id: string;
             check: import("./subscriptions.js").FeedCheck | null;
+            articles: {
+                checkedAt: string;
+                entryCount: number;
+                entries: import("./cache.js").CachedArticle[];
+            } | null;
             url: string;
             name: string;
             category: string;

@@ -7,6 +7,10 @@ import { resolveConfig } from '../lib/config.js'
 import { serializeFeeds, parseFeedsYaml } from '../lib/feeds.js'
 import { buildOpml } from '../lib/opml.js'
 import { buildRssTools } from './helpers.mjs'
+import { createArticleCache } from '../lib/cache.js'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { recommendedSources } from '../lib/catalog.js'
 
 const XML = '<rss version="2.0"><channel><title>Example feed</title><item><title>Article</title></item></channel></rss>'
@@ -21,8 +25,10 @@ async function fixture(t, options = {}) {
     calls.push(url)
     return new Response(url.includes('/broken') ? '<html>Not a feed</html>' : XML)
   })
+  const dir = mkdtempSync(join(tmpdir(), 'rss-test-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
   const backend = createRssSettingsBackend(resolveConfig({}), scope, {
-    ...options, fetchImpl: transport, lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }],
+    cache: createArticleCache({ file: join(dir, 'articles.json') }), ...options, fetchImpl: transport, lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }],
   })
   const server = createServer((req, res) => void backend.handle(req, res))
   server.listen(0, '127.0.0.1'); await once(server, 'listening')

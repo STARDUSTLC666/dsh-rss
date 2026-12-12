@@ -25,5 +25,4 @@ export interface RecommendedSource {
     description: readonly [string, string];
 }
 export declare const recommendedSources: readonly RecommendedSource[];
-/** Feed-provided links stay text-only or become ordinary HTTP(S) links. */
-export declare function articleLink(value: string, base: string): string;
+export { articleLink } from './feeds.js';
