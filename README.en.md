@@ -2,9 +2,9 @@
 
 # RSS
 
-> **Choose your own sources and turn RSS / Atom feeds into a calm, magazine-grade reading stream.**
+> **Follow your favorite sites in one reading list and see recent posts as soon as you subscribe.**
 
-RSS / Atom workbench for DeepSeek Harness (`>=0.2.2-rc.3`): opens in the **Editorial Zine Spread** (12-column asymmetric layout with native View Transitions Reader Sheet and 1-click classic List toggle), with 13 bright styles × 8 fonts.
+Preview an RSS or Atom feed in DeepSeek Harness before subscribing. Move between articles and return to your list when you finish. Search across feeds or use OPML to move subscriptions between readers. Requires DSH `>=0.2.2-rc.3`.
 
 [![npm](https://img.shields.io/npm/v/dsh-rss)](https://www.npmjs.com/package/dsh-rss) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-downloads.svg)](https://www.npmjs.com/package/dsh-rss) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-total-downloads.svg)](https://www.npmjs.com/package/dsh-rss)
 

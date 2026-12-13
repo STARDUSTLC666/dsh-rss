@@ -2,9 +2,9 @@
 
 # RSS
 
-> **自己选来源，把 RSS / Atom 订阅整理成杂志级清爽信息流。**
+> **把常读的网站放进同一份阅读列表，订阅后就能看近期文章。**
 
-DeepSeek Harness（`>=0.2.2-rc.3`）订阅工作台：默认 **「编辑部画报桌面」**（12 栏非对称排版 + View Transitions 原地展开阅读单，1 键切回经典列表），内置 13 套明亮风格 × 8 套双层字体。
+在 DeepSeek Harness 中预览 RSS 或 Atom 来源，确认内容后再订阅。阅读时可切换上下篇，退出时回到原列表。用关键词跨来源搜索，或用 OPML 在阅读器之间迁移订阅。需要 DSH `>=0.2.2-rc.3`。
 
 [![npm](https://img.shields.io/npm/v/dsh-rss)](https://www.npmjs.com/package/dsh-rss) [![downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-downloads.svg)](https://www.npmjs.com/package/dsh-rss) [![total downloads](https://raw.githubusercontent.com/STARDUSTLC666/dsh-suite/npm-downloads/assets/dsh-rss-total-downloads.svg)](https://www.npmjs.com/package/dsh-rss)
 
