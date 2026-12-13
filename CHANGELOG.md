@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.15.0 (2026-12-13)
+
+- 成功订阅后可直接阅读最近五篇文章，无需再刷新。推荐预览、画报和列表都能进入阅读器。
+- 阅读器支持上一篇、下一篇、阅读进度和原地重试。窄屏保留返回与原文入口，关闭后焦点回到原来点开的标题。
+- New subscriptions keep up to five headlines from the initial check. Open articles from catalog previews, the zine or the list.
+- Move between articles, follow reading progress or retry in place. The compact reader keeps Back and Original visible and restores focus on exit.
+
 ## 0.14.0 (2026-12-12)
 
 - 整合 @imurbird 在 #7 贡献的全量刷新、最近 5 篇缓存和内置阅读，保留推荐目录、导入导出和原文入口。图片由读者自行选择打开。

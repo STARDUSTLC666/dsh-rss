@@ -139,3 +139,32 @@ test('readArticle extracts readable blocks and never returns raw HTML', async t 
   const rejected = await f.request({ action: 'readArticle', url: 'https://article.example.com/file.pdf' })
   assert.equal(rejected.status, 400)
 })
+
+test('adding a feed immediately exposes five headlines, with no extra request or cache on failure', async t => {
+  let requests = 0
+  const f = makeBackend({ feeds: [], fetchImpl: async () => {
+    requests++
+    return new Response(rss('Today', 8), { headers: { 'content-type': 'application/rss+xml' } })
+  } })
+  t.after(() => rmSync(f.dir, { recursive: true, force: true }))
+  const initial = (await f.request()).snapshot
+  const url = 'https://a.example.com/feed.xml'
+  const add = await f.request({ action: 'add', url, revision: initial.revision })
+  assert.equal(add.status, 200)
+  assert.equal(requests, 1)
+  const feed = add.snapshot.feeds[0]
+  assert.equal(feed.name, 'Today')
+  assert.equal(feed.articles.entries.length, 5)
+  assert.equal(feed.articles.entries[0].link, 'https://a.example.com/post/1')
+  const edit = await f.request({ action: 'edit', url, name: 'Journal', id: feed.id, revision: add.snapshot.revision })
+  assert.equal(edit.status, 200)
+  assert.equal(requests, 1)
+  assert.equal(edit.snapshot.feeds[0].articles.entries[0].title, 'Today item 1')
+  f.scope.update = async () => { throw new Error('Unavailable') }
+  const rejected = 'https://b.example.com/feed.xml'
+  const failure = await f.request({ action: 'edit', url: rejected, id: feed.id, revision: edit.snapshot.revision })
+  assert.notEqual(failure.status, 200)
+  assert.equal(f.cache.get(rejected), null)
+  assert.equal(f.cache.get(url).entries.length, 5)
+  await f.cache.flush()
+})

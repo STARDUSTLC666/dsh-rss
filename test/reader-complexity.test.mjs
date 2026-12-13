@@ -47,3 +47,25 @@ test('linear extraction keeps the structure of ordinary articles', () => {
   ])
   assert.deepEqual(htmlToBlocks('<p>A</p><p>Bb</p>', 'https://news.example/').blocks, [{ type: 'paragraph', text: 'Bb' }])
 })
+
+test('a single marked story body excludes duplicate author panels but preserves the title and article sections', () => {
+  const text = 'The text of the article starts with this paragraph.'
+  const body = '<p>' + text + '</p><h2>Second section</h2><p>After the break.</p>'
+  for (const attr of ['itemprop="articleBody"', 'class="article-body"', 'class="post-single-content entry-content"']) {
+    const html = '<article><h1>Front page</h1><div>Author profile</div><div ' + attr + '>' + body + '</div><div>Share this</div></article>'
+    const result = extractArticle(html, 'https://news.example/item')
+    assert.equal(result.title, 'Front page')
+    assert.deepEqual(result.blocks.map(block => block.text), [text, 'Second section', 'After the break.'])
+  }
+})
+
+test('partial, repeated or empty body markers never discard adjacent story text', () => {
+  const a = '<div class="entry-content"><p>First long paragraph of the full report.</p></div>'
+  const b = '<div class="entry-content"><p>Second long paragraph of the full report.</p></div>'
+  for (const html of [a+b, '<section itemprop="articleBody"><p>Short</p></section><p>Second part</p>',
+    '<div class="article-body"><p>First</p><p>Second part</p>']) {
+    const result = extractArticle('<article>' + html + '</article>', 'https://news.example/item')
+    assert.equal(result.blocks.length, 2)
+    assert.match(result.blocks[1].text, /Second/)
+  }
+})

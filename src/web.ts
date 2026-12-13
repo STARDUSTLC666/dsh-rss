@@ -219,8 +219,8 @@ export function createRssSettingsBackend(
       const current = subscriptionSnapshot(scope)
       if (current.revision !== revision) throw new SubscriptionError('订阅列表已经变化，请刷新后再保存；你的输入已保留。', 409, 'conflict')
       const old = action === 'edit' ? find(current.feeds, text(args, 'id')) : undefined
-      let defaultName = ''
-      if (!old || !sameFeedUrl(old.url, url)) defaultName = (await check(url, signal, old)).parsed.feed.title
+      const checked = !old || !sameFeedUrl(old.url, url) ? await check(url, signal, old) : undefined
+      const name = text(args, 'name') || checked?.parsed.feed.title || ''
       result = await mutateSubscriptions(scope, feeds => {
         signal.throwIfAborted()
         const previous = action === 'edit' ? find(feeds, text(args, 'id')) : undefined
@@ -228,9 +228,11 @@ export function createRssSettingsBackend(
         if (feeds.some(feed => feed !== previous && sameFeedUrl(feed.url, url))) {
           throw new SubscriptionError('这个地址已经订阅，请编辑现有订阅。', 409, 'duplicate')
         }
-        const next = { ...previous, url, name: text(args, 'name') || defaultName, category: text(args, 'category') }
+        const next = { ...previous, url, name, category: text(args, 'category') }
         return { feeds: previous ? feeds.map(feed => feed === previous ? next : feed) : [...feeds, next], value: { saved: next.name || next.url } }
       }, revision)
+      // Reuse the feed we just validated, but never cache a rejected subscription.
+      if (checked) rememberFeed(url, name, checked.parsed, checked.finalUrl)
     }
     if (forgotten) cache.forget(forgotten)
     return { result }

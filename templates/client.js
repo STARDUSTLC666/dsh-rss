@@ -217,9 +217,9 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                 (catalogLanguage === '*' || source.language === catalogLanguage) &&
                 (source.name + ' ' + source.url + ' ' + (source.description || []).join(' ')).toLowerCase().includes(catalogQuery.trim().toLowerCase()));
             const articlesOf = feed => (feed && (previews[feed.id] || feed.articles)) || null;
-            function openArticle(feed, entry) {
-                if (!entry || !entry.link) return;
-                setReading({ feed, entry });
+            function openArticle(feed, entry, opener, entries) {
+                const next = rssReadingList(feed, entry, entries || articlesOf(feed)?.entries, opener);
+                if (next) setReading(next);
             }
             function refreshAll() {
                 return run('refreshAll', {}, value => {
@@ -362,7 +362,7 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                         onOpenCatalog: () => setActiveTab('catalog'),
                         onOpenTransfer: () => setActiveTab('transfer'),
                     })
-                    : activeTab === 'catalog' ? h(RssCatalog, { catalog, sources: sourceOptions, query: catalogQuery, setQuery: setCatalogQuery, category: catalogCategory, setCategory: setCatalogCategory, contentLanguage: catalogLanguage, setContentLanguage: setCatalogLanguage, busy, writable, state, run, previews: sourcePreviews, setPreviews: setSourcePreviews, setNotice })
+                    : activeTab === 'catalog' ? h(RssCatalog, { catalog, onOpenArticle: openArticle, sources: sourceOptions, query: catalogQuery, setQuery: setCatalogQuery, category: catalogCategory, setCategory: setCatalogCategory, contentLanguage: catalogLanguage, setContentLanguage: setCatalogLanguage, busy, writable, state, run, previews: sourcePreviews, setPreviews: setSourcePreviews, setNotice })
                     : h('div', { className: 'rss-transfer' },
                         h('div', { className: 'rss-transfer-head' },
                             h('div', null,
@@ -411,7 +411,7 @@ window.__ModuleLoader__.load({ id: 'dsh-rss', factory: require => {
                                         setNotice(`${t('imported')} · ${t('new')} ${value.result.addedCount} · ${t('duplicates')} ${value.result.existedCount} · ${t('invalid')} ${value.result.skippedCount}`);
                                     }),
                                 }, t(busy === 'import' ? 'saving' : 'confirm')) : null)))),
-                reading ? h(RssReader, { feed: reading.feed, entry: reading.entry, onClose: () => setReading(null) }) : null,
+                reading ? h(RssReader, { ...reading, onClose: () => setReading(null) }) : null,
                 modal ? h(W.Dialog, {
                     title: modal.type === 'remove' ? t('deleteTitle') : modal.feed ? t('edit') : t('add'),
                     tone: modal.type === 'remove' ? 'warn' : undefined,

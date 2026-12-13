@@ -536,6 +536,26 @@ function blocksFromTokens(tokens: Token[], range: TokenRange, baseUrl: string): 
   return { blocks: blocks.slice(0, MAX_BLOCKS), truncated: truncated || blocks.length >= MAX_BLOCKS }
 }
 
+/** Prefer a single explicit story body over the surrounding author and sharing UI.
+ * Never pick just one section from a page with several sibling bodies. */
+function articleBody(tokens: Token[], pairs: Int32Array, range: TokenRange): TokenRange | null {
+  let found: TokenRange | null = null
+  for (let index = range.start; index < range.end; index++) {
+    const token = tokens[index]
+    if (typeof token === 'string' || token.closing || !token.attrs || !CONTAINERS.has(token.name)) continue
+    const end = pairs[index]
+    if (end <= index + 1 || end > range.end) continue
+    const semantic = token.attrs.get('itemprop')?.split(/\s+/).includes('articleBody')
+    const content = token.attrs.get('class')?.split(/\s+/).some(name =>
+      /^(?:article[-_](?:content|body)|article__main__content|entry[-_]content|post[-_]content)$/i.test(name))
+    if (!semantic && !content) continue
+    if (found) return null
+    found = { start: index + 1, end }
+    index = end
+  }
+  return found
+}
+
 function siteNameFromUrl(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
@@ -573,7 +593,10 @@ export function extractArticle(html: string, baseUrl: string): ArticleDocument {
     ?? { start: 0, end: tokens.length }
   const meta = metaIndex(tokens)
   const title = metaText(meta, 'og:title') || firstHeading(tokens, range) || htmlTitle(tokens) || siteNameFromUrl(baseUrl)
-  const converted = blocksFromTokens(tokens, range, baseUrl)
+  const bodyRange = articleBody(tokens, pairs, range)
+  const story = bodyRange && blocksFromTokens(tokens, bodyRange, baseUrl)
+  const converted = story?.blocks.some(block => block.type === 'paragraph' && block.text.length >= 24)
+    ? story : blocksFromTokens(tokens, range, baseUrl)
   const first = converted.blocks[0]
   if (first && first.type === 'heading' && first.text.trim().toLowerCase() === title.trim().toLowerCase()) converted.blocks.shift()
   const byline = metaText(meta, 'author') || metaText(meta, 'article:author')
