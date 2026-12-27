@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.15.1 (2026-12-27)
+
+- 修复 DSH 0.3.0-rc.3 启动时更新组件读取未注入的 root 导致的崩溃。服务端和网页端均兼容 Cordis 4.1 和 4.2。
+- Update the host and browser hooks to @stardustlc/dsh-updates 0.2.13 to avoid reading an undeclared root service on Cordis 4.2.
+
 ## 0.15.0 (2026-12-13)
 
 - 成功订阅后可直接阅读最近五篇文章，无需再刷新。推荐预览、画报和列表都能进入阅读器。
