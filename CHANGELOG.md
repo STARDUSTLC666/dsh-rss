@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.15.3 (2027-01-02)
+
+- 在订阅和推荐来源里用空格组合多个关键词。搜索同时匹配名称、分类和网址，推荐来源也可按语言和说明查找。支持全角字符，筛选时不联网。
+- Combine words across names, categories and URLs in subscriptions and recommendations. Recommendations also match descriptions and languages. Full-width text works offline.
+
 ## 0.15.2 (2026-12-29)
 
 - 升级共享更新组件至 0.2.14。在支持按包名筛选的 DSH 上，周期检查只读取受管插件，减少空闲时的主线程停顿。见 [dsh-suite#3](https://github.com/STARDUSTLC666/dsh-suite/issues/3)。

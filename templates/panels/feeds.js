@@ -1,3 +1,20 @@
+// A local filter only. Keep the URL used by the reader and refresh actions intact.
+function rssSearch(query) {
+  const norm = text => text.normalize('NFKC').toLowerCase();
+  const words = norm(query).trim().split(/\s+/).filter(Boolean);
+  // Treat short Latin queries as prefixes. IT must match IT之家, not digital.
+  const checks = words.map(word => {
+    if (!/^[a-z]{1,2}$/.test(word)) return text => text.includes(word);
+    const prefix = new RegExp('(?:^|[^a-z0-9])' + word);
+    return text => prefix.test(text);
+  });
+  return fields => {
+    if (!words.length) return true;
+    const text = norm(fields.join(' '));
+    return checks.every(matches => matches(text));
+  };
+}
+
 function rssText(zh, en) {
   return language === 'en' ? en : zh;
 }
@@ -516,7 +533,7 @@ function RssFeedBrowser({
           viewToggle,
           h(W.Search, {
             label: t('search'),
-            clearLabel: t('clear'),
+            clearLabel: t('clearSearch'),
             value: query,
             onChange: event => {
               setQuery(event.target.value);
@@ -726,7 +743,7 @@ function RssFeedBrowser({
               h('p', { className: 'rss-muted' }, t('statusHint')),
             ),
           )
-        : h(W.Empty, { title: t('noMatch'), icon: 'rss' }),
+        : null,
     });
   }
 
@@ -1135,7 +1152,7 @@ function RssFeedBrowser({
                 { className: 'rss-zine-strip-right' },
                 h(W.Search, {
                   label: t('search'),
-                  clearLabel: t('clear'),
+                  clearLabel: t('clearSearch'),
                   value: query,
                   className: 'rss-zine-search',
                   onChange: event => {
@@ -1282,7 +1299,7 @@ function RssCatalog({
         { className: 'dsh-wb-master-toolbar' },
         h(W.Search, {
           label: t('sourceSearch'),
-          clearLabel: t('clear'),
+          clearLabel: t('clearSearch'),
           value: query,
           onChange: event => {
             setQuery(event.target.value);
@@ -1446,7 +1463,7 @@ function RssCatalog({
             h('p', { className: 'rss-muted' }, t('rsshubHint')),
           ),
         )
-      : h(W.Empty, { title: t('noMatch'), icon: 'rss' }),
+      : null,
   });
 }
 
